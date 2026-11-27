@@ -20,13 +20,18 @@ async function setUser(session) {
   const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
   me = { ...session.user, ...(data || {}) };
 }
+async function loadCats() {
+  const { data, error } = await sb.from('categories').select('*').order('name');
+  if (!error && data) cats = data;
+  return error;
+}
 async function init() {
   $('.foot').innerHTML = footerHtml();
   $('#menuBtn').onclick = () => { const n = $('#nav'); const o = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', o); };
   const { data: { session } } = await sb.auth.getSession();
   await setUser(session);
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' || ev === 'SIGNED_OUT') setTimeout(async () => { await setUser(s); route(); }, 0); });
-  cats = (await sb.from('categories').select('*').order('name')).data || [];
+  await loadCats();
   route();
 }
 function renderNav() {
@@ -41,7 +46,7 @@ async function route() {
   const [path, qs] = location.hash.slice(2).split('?'); const [name, arg] = path.split('/');
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   renderNav(); app.innerHTML = '<p class="muted pad">Loading…</p>'; window.scrollTo(0, 0);
-  try { await (routes[name] || routes['']) (arg, q); }
+  try { if (!tops().length) await loadCats(); await (routes[name] || routes['']) (arg, q); }
   catch (e) { app.innerHTML = `<div class="wrap"><p class="err">Something went wrong: ${esc(e.message)}. Check config.js and that the database setup was run.</p></div>`; }
 }
 window.addEventListener('hashchange', route);
@@ -123,7 +128,7 @@ routes['signup-customer'] = async () => {
 };
 routes['signup-provider'] = async () => {
   app.innerHTML = `<div class="wrap"><h2>Service provider sign up</h2><form class="form" id="sf2"><div><label for="n">Full name</label><input id="n" required></div><div><label for="mo">Mobile number</label><input id="mo" type="tel" required pattern="[0-9+ ]{10,14}"></div><div><label for="e">Email address</label><input id="e" type="email" required></div><div><label for="p">Password (min 6 characters)</label><input id="p" type="password" minlength="6" required></div>
-  <div><label for="c">Profession</label><select id="c" required>${opts(tops(), '', 'Select')}</select></div><div><label for="s">Type of work</label><select id="s">${opts([], '', 'Select profession first')}</select></div>
+  <div><label for="c">Profession</label><select id="c" required>${opts(tops(), '', 'Select')}</select>${tops().length ? '' : '<p class="err">Professions could not be loaded. Please refresh the page. If this stays, the categories table in Supabase is empty or blocked.</p>'}</div><div><label for="s">Type of work</label><select id="s">${opts([], '', 'Select profession first')}</select></div>
   <div><label for="d">Short description of your work</label><textarea id="d" required></textarea></div><div><label for="x">Experience (optional)</label><input id="x" placeholder="e.g. 8 years"></div>
   <div><label for="ci">City</label><input id="ci" required></div><div><label for="lo">Your locality</label><input id="lo" required></div><div><label for="ar">Areas where you work (separate with commas)</label><input id="ar" placeholder="Rohini, Pitampura, Shalimar Bagh" required></div>
   <p class="muted">After signing up you can add your photo and pictures of your work. Your profile goes live once approved.</p><p class="err" id="m"></p><button class="btn">Create provider account</button></form></div>`;
